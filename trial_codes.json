@@ -1,0 +1,44 @@
+{
+  "codes": [
+    {
+      "code": "COATING-DEMO-2026",
+      "created_at": "2026-05-01T00:00:00+00:00",
+      "activated_at": "2026-05-01T00:28:40.335547+00:00",
+      "expires_at": "2026-05-08T00:28:40.335547+00:00",
+      "max_uses": 30,
+      "used_count": 1,
+      "status": "active",
+      "note": "Default demo trial code"
+    },
+    {
+      "code": "COATING-95CD-2026",
+      "created_at": "2026-05-01T00:47:17.295738+00:00",
+      "activated_at": null,
+      "expires_at": null,
+      "max_uses": 30,
+      "used_count": 0,
+      "status": "new",
+      "note": "Generated from admin panel"
+    },
+    {
+      "code": "COATING-B192-2026",
+      "created_at": "2026-05-01T00:47:17.295777+00:00",
+      "activated_at": null,
+      "expires_at": null,
+      "max_uses": 30,
+      "used_count": 0,
+      "status": "new",
+      "note": "Generated from admin panel"
+    },
+    {
+      "code": "COATING-B0B3-2026",
+      "created_at": "2026-05-01T00:47:17.295788+00:00",
+      "activated_at": null,
+      "expires_at": null,
+      "max_uses": 30,
+      "used_count": 0,
+      "status": "new",
+      "note": "Generated from admin panel"
+    }
+  ]
+}
