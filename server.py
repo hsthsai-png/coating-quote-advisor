@@ -1,6 +1,7 @@
 import json
 import os
 import secrets
+import traceback
 from datetime import datetime, timedelta, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -489,6 +490,52 @@ def extract_output_text(response_json: dict) -> str:
     return "\n".join(collected).strip()
 
 
+def request_openai_quote(payload: dict) -> tuple[str, str]:
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        raise RuntimeError("Missing OPENAI_API_KEY. Please set it in .env or environment variables.")
+
+    model = os.environ.get("OPENAI_MODEL", DEFAULT_MODEL)
+    request_payload = {
+        "model": model,
+        # Keep reasoning lightweight to reduce latency on hosted free instances.
+        "reasoning": {"effort": "low"},
+        "input": [
+            {"role": "developer", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": build_user_prompt(payload)},
+        ],
+    }
+
+    req = request.Request(
+        OPENAI_API_URL,
+        data=json.dumps(request_payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        method="POST",
+    )
+
+    try:
+        with request.urlopen(req, timeout=90) as resp:
+            response_json = json.loads(resp.read().decode("utf-8"))
+    except error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace") or str(exc)
+        raise RuntimeError(f"OpenAI API error: {detail}") from exc
+    except error.URLError as exc:
+        raise RuntimeError(f"Network error while contacting OpenAI: {exc.reason}") from exc
+
+    if response_json.get("error"):
+        raise RuntimeError(f"OpenAI returned error payload: {response_json['error']}")
+
+    output_text = extract_output_text(response_json)
+    if not output_text:
+        snippet = json.dumps(response_json, ensure_ascii=False)[:500]
+        raise RuntimeError(f"OpenAI response did not contain output_text. Raw response: {snippet}")
+
+    return model, output_text
+
+
 class AppHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         parsed = parse.urlparse(self.path)
@@ -537,39 +584,14 @@ class AppHandler(SimpleHTTPRequestHandler):
                 self.respond_json(400, {"error": str(exc)})
                 return
 
-            api_key = os.environ.get("OPENAI_API_KEY")
-            if not api_key:
-                self.respond_json(500, {"error": "Missing OPENAI_API_KEY. Please set it in .env or environment variables."})
-                return
-
-            model = os.environ.get("OPENAI_MODEL", DEFAULT_MODEL)
-            request_payload = {
-                "model": model,
-                "input": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": build_user_prompt(payload)},
-                ],
-            }
-
-            req = request.Request(
-                OPENAI_API_URL,
-                data=json.dumps(request_payload).encode("utf-8"),
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {api_key}",
-                },
-                method="POST",
-            )
-
             try:
-                with request.urlopen(req, timeout=90) as resp:
-                    response_json = json.loads(resp.read().decode("utf-8"))
-            except error.HTTPError as exc:
-                detail = exc.read().decode("utf-8", errors="replace")
-                self.respond_json(502, {"error": f"OpenAI API error: {detail}"})
+                model, output_text = request_openai_quote(payload)
+            except RuntimeError as exc:
+                self.respond_json(502, {"error": str(exc)})
                 return
-            except error.URLError as exc:
-                self.respond_json(502, {"error": f"Network error while contacting OpenAI: {exc.reason}"})
+            except Exception as exc:
+                traceback.print_exc()
+                self.respond_json(500, {"error": f"Quote generation failed: {exc}"})
                 return
 
             try:
@@ -581,7 +603,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 200,
                 {
                     "model": model,
-                    "output_text": extract_output_text(response_json),
+                    "output_text": output_text,
                     "trial": trial,
                 },
             )
